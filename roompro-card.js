@@ -988,6 +988,7 @@ class RoomProCard extends LitElement {
       _hass: { state: false },
       _config: { state: true },
       _activePopup: { state: true },
+      _flashKey: { state: true },
       _camCard: { state: true },
     };
   }
@@ -1182,9 +1183,21 @@ class RoomProCard extends LitElement {
     this._hass.callService(domain, service, payload);
   }
 
+  // A channel tile lights while its entity is 'on' — for a script that is the
+  // run itself, so the tile shows the service actually executing.
+  _channelIsOn(c) {
+    if (!c || !c.entity || !this._hass) return false;
+    const st = this._hass.states[c.entity];
+    return !!st && String(st.state).toLowerCase() === 'on';
+  }
+
   // Channel tile in the media popup: runs its service (e.g. a script).
   _runChannel(c) {
     if (!c || !c.service || !this._hass) return;
+    // Brief tap flash so even instant services give visible feedback.
+    this._flashKey = c.name || c.service;
+    clearTimeout(this._flashTimer);
+    this._flashTimer = setTimeout(() => { this._flashKey = null; }, 600);
     const dot = c.service.indexOf('.');
     if (dot < 1) return;
     const domain = c.service.slice(0, dot);
@@ -1595,7 +1608,8 @@ class RoomProCard extends LitElement {
         ${(ent.channels && ent.channels.length) ? html`
           <div class="popup-channels">
             ${ent.channels.map(c => html`
-              <div class="popup-channel" @click=${() => this._runChannel(c)} title=${c.name || ''}>
+              <div class="popup-channel ${this._channelIsOn(c) ? 'on' : ''} ${this._flashKey === (c.name || c.service) ? 'fired' : ''}"
+                   @click=${() => this._runChannel(c)} title=${c.name || ''}>
                 ${c.logo
                   ? html`<img src=${c.logo} alt=${c.name || ''} @error=${(e) => { e.target.style.display = 'none'; }} />`
                   : html`<ha-icon icon=${c.icon || 'mdi:television'}></ha-icon>`}
@@ -2013,6 +2027,14 @@ class RoomProCard extends LitElement {
       }
       .popup-channel:hover { background: rgba(255, 255, 255, 0.16); }
       .popup-channel:active { transform: scale(0.95); }
+      /* Tap feedback (brief) and live 'running' state (entity on). */
+      .popup-channel.fired,
+      .popup-channel.on {
+        background: rgba(74, 222, 128, 0.22);
+        border-color: #4ade80;
+        color: #4ade80;
+        box-shadow: 0 0 10px rgba(74, 222, 128, 0.45);
+      }
       /* Logo fills the whole tile (minus the optional name caption). */
       .popup-channel img {
         width: 100%;

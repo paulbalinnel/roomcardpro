@@ -107,7 +107,7 @@ Each button reflects its entity's live on/off state via the two-state glow.
 | `camera_trigger` | (with `camera`) entity that auto-opens the popup: an `automation.*` opens on every run (`last_triggered`), an `event.*` on each event, anything else when it turns `on` |
 | `camera_auto_close` | (with `camera_trigger`) seconds after an auto-open before the popup closes itself; `0` = stay open |
 | `camera_trigger_browsers` | (with `camera_trigger`) list of browser_mod browser IDs; only those devices auto-open (blank = all) |
-| `channels` | (media player) channel shortcuts `{ name, logo, service, service_data }` shown in the popup |
+| `channels` | (media player) channel shortcuts `{ name, logo, icon, service, service_data, entity }` shown in the popup; a tile flashes on tap and stays lit while its `entity` is `on` (e.g. a running script) |
 | `service` / `service_data` | (custom) `domain.service` and optional data |
 
 ## Example
