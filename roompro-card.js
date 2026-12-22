@@ -595,6 +595,13 @@ class RoomProCardEditor extends LitElement {
           </label>
           <div class="hint">Leave Icon blank and it follows the open / closed state.</div>
         ` : ''}
+        ${ent.type === 'audio' ? html`
+          <label class="noglow" style="font-size:0.8rem;">
+            <input type="checkbox" .checked=${!!ent.show_state}
+              @change=${(e) => this._buttonChanged(i, 'show_state', e.target.checked)} />
+            Show source and volume on the button
+          </label>
+        ` : ''}
         ${['lock', 'cover', 'audio'].includes(ent.type) ? html`
           <ha-entity-picker
             .hass=${this.hass}
@@ -1575,16 +1582,41 @@ class RoomProCard extends LitElement {
     };
   }
 
+  // Media player state in a few words, e.g. "Terry 28%", "Muted", "Off".
+  // `source_names` maps raw source names (e.g. "Wiim 01") to friendly ones.
+  _audioInfo(ent) {
+    const st = (ent && ent.entity && this._hass) ? this._hass.states[ent.entity] : null;
+    if (!ent || !ent.entity) return { text: 'Not linked', tone: 'unknown' };
+    const state = st ? String(st.state).toLowerCase() : 'unavailable';
+    if (state === 'unavailable' || state === 'unknown') return { text: 'Unavailable', tone: 'unknown' };
+    const word = state.charAt(0).toUpperCase() + state.slice(1);
+    if (['off', 'standby', 'idle'].includes(state)) return { text: word, tone: 'closed' };
+    if (st.attributes.is_volume_muted) return { text: 'Muted', tone: 'moving' };
+    if (state === 'paused') return { text: word, tone: 'moving' };
+    const names = ent.source_names || {};
+    const level = st.attributes.volume_level;
+    const vol = typeof level === 'number' ? ` ${Math.round(level * 100)}%` : '';
+    return { text: `${names[st.attributes.source] || word}${vol}`, tone: 'open' };
+  }
+
+  // Small state text beside the icon: on by default for covers, opt-in
+  // (`show_state: true`) for media players.
+  _buttonInfo(ent) {
+    if (ent.type === 'cover' && ent.show_state !== false) return this._coverInfo(ent);
+    if (ent.type === 'audio' && ent.show_state) return this._audioInfo(ent);
+    return null;
+  }
+
   _renderButton(ent) {
     const { icon, label, isActive, action, isPower } = this._resolveButton(ent);
-    const cov = (ent.type === 'cover' && ent.show_state !== false) ? this._coverInfo(ent) : null;
+    const info = this._buttonInfo(ent);
     const cls = isPower ? 'btn power-btn' : `btn ${isActive ? 'active' : ''} ${ent.type}`;
     return html`
       <div class="${cls}" style=${this._buttonStyle(ent, isPower ? false : isActive)} @click=${action}>
-        ${cov
+        ${info
           ? html`<div class="btn-top">
               <ha-icon icon=${icon}></ha-icon>
-              <span class="cover-state ${cov.tone}">${cov.text}</span>
+              <span class="state-text ${info.tone}">${info.text}</span>
             </div>`
           : html`<ha-icon icon=${icon}></ha-icon>`}
         <span class="btn-label">${label}</span>
@@ -1635,7 +1667,9 @@ class RoomProCard extends LitElement {
       const vol = (st && st.attributes.volume_level != null) ? Math.round(st.attributes.volume_level * 100) + '%' : '';
       title = (ent && ent.name) || 'Media Control';
       content = html`
-        <div class="popup-status">${st ? st.state : 'unavailable'}${vol ? ' · ' + vol : ''}</div>
+        ${ent.show_state
+          ? html`<div class="popup-status state-text ${this._audioInfo(ent).tone}">${this._audioInfo(ent).text}</div>`
+          : html`<div class="popup-status">${st ? st.state : 'unavailable'}${vol ? ' · ' + vol : ''}</div>`}
         <div class="popup-row">
           <div class="popup-btn ${isOn ? 'on' : ''}"
                @click=${() => this._handleClick(ent.entity, 'media_player', 'toggle')}>
@@ -1671,7 +1705,7 @@ class RoomProCard extends LitElement {
       const cov = this._coverInfo(ent);
       const send = (service) => () => this._handleClick(ent.entity, 'cover', service);
       content = html`
-        <div class="popup-status cover-state ${cov.tone}">${cov.text}</div>
+        <div class="popup-status state-text ${cov.tone}">${cov.text}</div>
         ${cov.st ? html`
           <div class="popup-row">
             <div class="popup-btn labelled ${cov.tone === 'open' ? 'on' : ''}" @click=${send('open_cover')}>
@@ -1957,15 +1991,15 @@ class RoomProCard extends LitElement {
         justify-content: center;
         gap: 6px;
       }
-      .cover-state {
+      .state-text {
         font-size: 0.75rem;
         font-weight: 700;
         white-space: nowrap;
       }
-      .cover-state.open { color: #4ade80; }
-      .cover-state.closed { color: #cbd5e1; }
-      .cover-state.moving { color: #fbbf24; }
-      .cover-state.unknown { color: #f87171; }
+      .state-text.open { color: #4ade80; }
+      .state-text.closed { color: #cbd5e1; }
+      .state-text.moving { color: #fbbf24; }
+      .state-text.unknown { color: #f87171; }
 
       .btn-label {
         font-size: var(--btn-label-size, 0.7rem);
@@ -2152,7 +2186,7 @@ class RoomProCard extends LitElement {
         font-weight: 600;
         box-sizing: border-box;
       }
-      .popup-status.cover-state { font-size: 0.95rem; opacity: 1; }
+      .popup-status.state-text { font-size: 0.95rem; opacity: 1; }
       .popup-btn:active { background: rgba(255,255,255,0.2); }
       .popup-btn.active {
         background: rgba(239, 68, 68, 0.25);
