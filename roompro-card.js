@@ -582,6 +582,19 @@ class RoomProCardEditor extends LitElement {
             ${ent.card ? html`<br />✅ A <code>card:</code> config is set.` : html`<br />⚠ No <code>card:</code> set yet.`}
           </div>
         ` : ''}
+        ${ent.type === 'cover' ? html`
+          <label class="tf">
+            <span>Cover style (icons)</span>
+            <select
+              .value=${ent.cover_style || ''}
+              @change=${(e) => this._buttonChanged(i, 'cover_style', e.target.value)}>
+              ${[['', 'Auto (from the entity)'], ['curtain', 'Curtain (sideways)'], ['blind', 'Blind (up / down)']].map(([v, l]) => html`
+                <option value=${v} ?selected=${(ent.cover_style || '') === v}>${l}</option>
+              `)}
+            </select>
+          </label>
+          <div class="hint">Leave Icon blank and it follows the open / closed state.</div>
+        ` : ''}
         ${['lock', 'cover', 'audio'].includes(ent.type) ? html`
           <ha-entity-picker
             .hass=${this.hass}
@@ -1495,9 +1508,9 @@ class RoomProCard extends LitElement {
       icon = ent.icon || 'mdi:gesture-tap-button';
       action = () => this._runCustom(ent);
     } else if (ent.type === 'cover') {
-      isActive = stateObj && (stateObj.state === 'open' || stateObj.state === 'opening' ||
-        (stateObj.attributes && stateObj.attributes.current_position > 0));
-      icon = ent.icon || 'mdi:window-shutter';
+      const cov = this._coverInfo(ent);
+      isActive = cov.isOpen;
+      icon = ent.icon || cov.icon;
       action = () => this._togglePopup('cover', ent);
     } else if (ent.type === 'lock') {
       isActive = stateObj && stateObj.state === 'unlocked';
@@ -1534,12 +1547,46 @@ class RoomProCard extends LitElement {
     return { icon, label, isActive, action, isPower: ent.type === 'power' };
   }
 
+  // Everything the UI needs to know about a cover: whether it draws sideways
+  // (curtain) or rolls (blind), its state in words, and matching icons.
+  _coverInfo(ent) {
+    const st = (ent && ent.entity && this._hass) ? this._hass.states[ent.entity] : null;
+    const attrs = (st && st.attributes) || {};
+    const isCurtain = ent && ent.cover_style
+      ? ent.cover_style === 'curtain'
+      : attrs.device_class === 'curtain';
+    const state = st ? String(st.state).toLowerCase() : '';
+    const pos = typeof attrs.current_position === 'number' ? attrs.current_position : null;
+    const moving = state === 'opening' || state === 'closing';
+    const known = moving || state === 'open' || state === 'closed';
+    const isOpen = known && (state === 'open' || state === 'opening' || (pos !== null && pos > 0));
+    let text = 'Unavailable';
+    if (!ent || !ent.entity) text = 'Not linked';
+    else if (moving) text = state === 'opening' ? 'Opening' : 'Closing';
+    else if (known) text = isOpen ? (pos !== null && pos > 0 && pos < 100 ? `${pos}% open` : 'Open') : 'Closed';
+    const tone = !known ? 'unknown' : (moving ? 'moving' : (isOpen ? 'open' : 'closed'));
+    return {
+      st, known, moving, isOpen, text, tone,
+      icon: isCurtain
+        ? (isOpen ? 'mdi:curtains' : 'mdi:curtains-closed')
+        : (isOpen ? 'mdi:roller-shade' : 'mdi:roller-shade-closed'),
+      openIcon: isCurtain ? 'mdi:arrow-expand-horizontal' : 'mdi:arrow-up',
+      closeIcon: isCurtain ? 'mdi:arrow-collapse-horizontal' : 'mdi:arrow-down',
+    };
+  }
+
   _renderButton(ent) {
     const { icon, label, isActive, action, isPower } = this._resolveButton(ent);
+    const cov = (ent.type === 'cover' && ent.show_state !== false) ? this._coverInfo(ent) : null;
     const cls = isPower ? 'btn power-btn' : `btn ${isActive ? 'active' : ''} ${ent.type}`;
     return html`
       <div class="${cls}" style=${this._buttonStyle(ent, isPower ? false : isActive)} @click=${action}>
-        <ha-icon icon=${icon}></ha-icon>
+        ${cov
+          ? html`<div class="btn-top">
+              <ha-icon icon=${icon}></ha-icon>
+              <span class="cover-state ${cov.tone}">${cov.text}</span>
+            </div>`
+          : html`<ha-icon icon=${icon}></ha-icon>`}
         <span class="btn-label">${label}</span>
       </div>
     `;
@@ -1621,18 +1668,23 @@ class RoomProCard extends LitElement {
       `;
     } else if (kind === 'cover') {
       title = (ent && ent.name) || 'Cover';
+      const cov = this._coverInfo(ent);
+      const send = (service) => () => this._handleClick(ent.entity, 'cover', service);
       content = html`
-        <div class="popup-row">
-          <div class="popup-btn" @click=${() => this._handleClick(ent.entity, 'cover', 'open_cover')}>
-            <ha-icon icon="mdi:arrow-up"></ha-icon>
+        <div class="popup-status cover-state ${cov.tone}">${cov.text}</div>
+        ${cov.st ? html`
+          <div class="popup-row">
+            <div class="popup-btn labelled ${cov.tone === 'open' ? 'on' : ''}" @click=${send('open_cover')}>
+              <ha-icon icon=${cov.openIcon}></ha-icon><span>Open</span>
+            </div>
+            <div class="popup-btn labelled" @click=${send('stop_cover')}>
+              <ha-icon icon="mdi:stop"></ha-icon><span>Stop</span>
+            </div>
+            <div class="popup-btn labelled ${cov.tone === 'closed' ? 'on' : ''}" @click=${send('close_cover')}>
+              <ha-icon icon=${cov.closeIcon}></ha-icon><span>Close</span>
+            </div>
           </div>
-          <div class="popup-btn" @click=${() => this._handleClick(ent.entity, 'cover', 'stop_cover')}>
-            <ha-icon icon="mdi:stop"></ha-icon>
-          </div>
-          <div class="popup-btn" @click=${() => this._handleClick(ent.entity, 'cover', 'close_cover')}>
-            <ha-icon icon="mdi:arrow-down"></ha-icon>
-          </div>
-        </div>
+        ` : ''}
       `;
     } else if (kind === 'lock') {
       const st = ent ? this._hass.states[ent.entity] : null;
@@ -1899,6 +1951,22 @@ class RoomProCard extends LitElement {
         color: rgba(255, 255, 255, 0.9);
       }
 
+      .btn-top {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+      }
+      .cover-state {
+        font-size: 0.75rem;
+        font-weight: 700;
+        white-space: nowrap;
+      }
+      .cover-state.open { color: #4ade80; }
+      .cover-state.closed { color: #cbd5e1; }
+      .cover-state.moving { color: #fbbf24; }
+      .cover-state.unknown { color: #f87171; }
+
       .btn-label {
         font-size: var(--btn-label-size, 0.7rem);
         font-weight: 600;
@@ -2074,6 +2142,17 @@ class RoomProCard extends LitElement {
         border-radius: 50%;
         cursor: pointer;
       }
+      .popup-btn.labelled {
+        width: auto;
+        min-width: 96px;
+        padding: 0 16px;
+        gap: 8px;
+        border-radius: 14px;
+        font-size: 0.9rem;
+        font-weight: 600;
+        box-sizing: border-box;
+      }
+      .popup-status.cover-state { font-size: 0.95rem; opacity: 1; }
       .popup-btn:active { background: rgba(255,255,255,0.2); }
       .popup-btn.active {
         background: rgba(239, 68, 68, 0.25);

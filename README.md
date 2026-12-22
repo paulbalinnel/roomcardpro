@@ -56,7 +56,7 @@ For the intended look, put the cards in a **Panel** view and hide the header/sid
 | --- | --- |
 | **Light** | Toggle a light |
 | **Switch** | Toggle a switch |
-| **Cover / blind** | Popup: open / stop / close |
+| **Cover / blind** | Shows Open / Closed / Opening / Closing on the button; popup: state plus labelled Open / Stop / Close |
 | **Lock / door** | Popup: lock / unlock (optional live camera) |
 | **Media player** | Popup: power, volume up/down, mute |
 | **Scene** | Popup of scene buttons |
@@ -101,6 +101,8 @@ Each button reflects its entity's live on/off state via the two-state glow.
 | `font_size` | Label font size (px) |
 | `scenes` | (scene) list of `{ entity, name, icon }` |
 | `options` | (select) optional list of `{ option, name, icon }` |
+| `cover_style` | (cover) `curtain` or `blind` to pick the icons; blank follows the entity's `device_class`. Leave `icon` unset and it follows the open/closed state |
+| `show_state` | (cover) `false` hides the state text on the button |
 | `camera` | (lock / cover / media player) camera entity shown live at the top of the popup |
 | `camera_aspect` | (with `camera`) force a ratio box, e.g. `16:9`; blank uses the camera's own shape |
 | `camera_audio` | (with `camera`) `true` to unmute the stream's audio while the popup is open |
